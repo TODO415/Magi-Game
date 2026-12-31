@@ -1,17 +1,17 @@
 /* ===== قبة البرق لأمين: دايرة خيمياء على الأرض ← قبة كروية ← شحن من الضربات المصدودة ← انفجار ===== */
-{const R0=7.5,LIFE=180,MAXC=3,BOOM_BASE=6,BOOM_PER=5,BOOM_R=10,live=new Set();
+{const R0=7.5,LIFE=180,MAXC=3,BOOM_BASE=5,BOOM_PER=5,BOOM_R=10,live=new Set();
  const P2=Math.PI*2;
  const net19=()=>window.eyON||{on:0,peers:{}}; /* ON معرّف داخل الأرينا */
- /* الشحن: كل ضربة تصدها القبة (أو تخففها) = +1، بحد أدنى ربع ثانية بين كل شحنتين */
+ /* الشحن: كل ضربة تصدها القبة (أو تخففها) = +1، بحد أدنى نصف ثانية بين كل شحنتين، بلا شحن أثناء النجمة أو الدرع */
  const hurtD=hurt;hurt=function(b,d){
-  if(b&&b.ch=='Amin'&&b.amDT>0&&!(b.psT>0)){const at=b===g?s:g;
+  if(b&&b.ch=='Amin'&&b.amDT>0&&!(b.psT>0)&&!(b.amDom>0)&&!b.gdOn){const at=b===g?s:g;
    const real=!(net19().on&&b===g&&!net19().net);
-   if(at&&at!==b&&real&&d>0&&(b.amQ||0)<MAXC&&!(fr-b.amQt<15&&fr>=b.amQt)){
+   if(at&&at!==b&&real&&d>0&&(b.amQ||0)<MAXC&&!(fr-b.amQt<30&&fr>=b.amQt)){
     b.amQ=(b.amQ||0)+1;b.amQt=fr;pt(b.x,b.y+5,b.z,10+b.amQ*3,'#ffffff',.9,.8,22,1.1);shake=Math.max(shake,.35)}}
   return hurtD(b,d)};
  const fireD=fire0;fire0=function(a,b,n){const was=a.amDT;const r=fireD(a,b,n);
   if(a.ch=='Amin'&&a.amDT==LIFE&&was!=LIFE){a.amQ=0;a.amQt=-99}return r};
- function boom(a,foes){const q=Math.round((a.amQ||0)*5/MAXC),dmg=BOOM_BASE+BOOM_PER*q;
+ function boom(a,foes){const c=a.amQ||0,q=Math.round(c*5/MAXC),dmg=BOOM_BASE+BOOM_PER*c;
   if(a.r&&a.r.amD2)burst(a.r.amD2,a,q);
   [.4,2.5,5].forEach(y=>{ring(a.x,a.y+y,a.z,'#8fa0ff');ring(a.x,a.y+y,a.z,'#ffffff')});
   pt(a.x,a.y+3,a.z,30+q*10,'#8fa0ff',1.6+q*.2,1.2,34,1.3);flash=2+(q>2);shake=Math.max(shake,.8+q*.2);
