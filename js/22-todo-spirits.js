@@ -21,7 +21,7 @@ if (typeof card == 'function' && document.getElementById('abT')) {
   card('abT', [
     ['👻', 'محبوب الأرواح (حتى 3 أطياف)', 'يبدأ بروح واحدة ويكسب الأرواح بإكمال الكومبو أو صدّ الضربات أو إصابة الرمح؛ تتفاعل الأرواح مع كل مهاراته.'],
     ['👊', 'رمح الصقيع (كومبو 3 ضربات)', '6 + 6 + 9 = 21 ضرر بمدى أوسع (6). الضربة الثالثة تطلق طيفاً يشحن +1 روح و+12% صحوة. (الضغط المطوّل يرمي الرمح الجليدي ويجمّد الخصم).'],
-    ['X', 'صقيع الروح / الروح الحارسة', 'صليب صقيع (9 ضرر) + يستهلك روحاً لاستدعاء روح حارسة تمتص الضربة القادمة (4ث). اضغط X ثانيةً لإطلاقها كقذيفة مرتدة (10 ضرر). كل 5ث.'],
+    ['X', 'صليب الصقيع / الدرع والاختفاء', 'صليب صقيع (9 ضرر) + ضغطة X ثانية تغلق الحلقة الدفاعية. مع وجود روح، يرتفع جدار جليدي يحجب الرؤية عمّا داخل الدائرة؛ وعند تحطمها (بضربة الخصم أو بضغط X أو انتهاء الوقت) يختفي TODO لـ 5ث (لا يستطيع الضرب، ويتلغي الاختفاء لو أصابته ضربة أو ضغط X). كل 5ث.'],
     ['Y', 'موجة الجليد + صدى الجانب', 'موجة جليد تتبع الخصم وتجمّده (10 ضرر). مع وجود روح، تنطلق روح من زاوية جانبية بعد لحظة لتضربه (8 ضرر، و12 على المجمّد). كل 6ث.'],
     ['Z', 'نداء الروح / الانتقال (Blink)', 'يرسل طيفاً روحيّاً للأمام (7 ضرر + إبطاء). اضغط Z ثانيةً لتنتقل لحظياً إلى مكانه بانفجار روحي (6 ضرر)! كل 9ث.'],
     ['✨', 'الصحوة الروحية (عند 100%)', 'يتحول لهيئة الروح الزرقاء المتوهجة (12ث) بشعر لهبي أزرق وأوشحة روحية: شفاء +12 HP، صدى أرواح يكرر كل إصابة بـ +35% ضرر، سرعة +15%، وداش كل 1.5ث.']
@@ -103,8 +103,22 @@ const TDV = (() => {
     G.add(r1, r2); G.visible = false; scene.add(G);
     return { g: G, r1, r2 };
   });
-  return { orbs, bolts, sides, guards, auras };
+  // جدار الدرع الجليدي المعزّز بالروح (يحجب الرؤية عن الخصم عما يحدث داخل دائرة صليب الصقيع!)
+  const wallGeo = new T.CylinderGeometry(10.1, 10.1, 11.5, 36, 1, true);
+  const wallMat = new T.MeshBasicMaterial({
+    color: '#b8eeff', transparent: true, opacity: 0.96, side: T.DoubleSide, depthWrite: true
+  });
+  const wall = new T.Mesh(wallGeo, wallMat);
+  wall.visible = false;
+  scene.add(wall);
+  // مؤشر أرضي شفاف يظهر للاعب TODO فقط أثناء الاختفاء
+  const invSelf = new T.Mesh(new T.RingGeometry(1.15, 1.45, 28), mkMat('#9ef4ff', 0.55, true));
+  invSelf.rotation.x = -Math.PI / 2;
+  invSelf.visible = false;
+  scene.add(invSelf);
+  return { orbs, bolts, sides, guards, auras, wall, invSelf };
 })();
+const TD_INV_DUR = 300; // 5 ثوانٍ اختفاء عند تحطم الدرع الجليدي المعزّز بالروح
 
 // بناء «هيئة الروح الزرقاء المتوهجة» لـ TODO (جسد ظل داكن + عيون متوهجة + شعر لهبي أزرق + نجمة ثمانية أماماً وخلفاً + أطراف بتدرج أسود→أزرق→أبيض + أشرطة روحية ملتفة)
 let tdPrevRig = null, tdPrevAwk = 0, tdInPrev = 0;
@@ -462,6 +476,12 @@ hurt = function(b, d) {
     tdGain(b, 1, 12);
     pt(b.x, b.y + 3.2, b.z, 10, '#aef4ff', 0.6, 0.5, 20, 1.0);
   }
+  // 2.5) إذا أصابت ضربة TODO وهو مختفي، يُلغى الاختفاء فوراً!
+  if (hit && b.ch == 'TODO' && b.tdInvT > 0) {
+    b.tdInvT = 0;
+    ring(b.x, b.y + 2.4, b.z, '#9ef2ff');
+    pt(b.x, b.y + 2.4, b.z, 16, '#dff8ff', 0.7, 0.5, 22, 1.0);
+  }
   // 3) أثناء الصحوة الروحية: كل إصابة يلحقها TODO تُطلق صدى روحياً مؤجلاً بـ +35% ضرر
   if (hit && !tdInEcho && at && at.ch == 'TODO' && at.tdAwkT > 0 && d >= 4 && b !== at && b.hp > 0) {
     tdInit(at);
@@ -470,6 +490,40 @@ hurt = function(b, d) {
   }
   return hit;
 };
+
+// ===== اعتراض fpRing و fpBreak: تعزيز حلقة الجليد بروح + جدار حاجب للرؤية + اختفاء 5ث عند التحطم =====
+if (typeof fpRing == 'function') {
+  const fpRing0 = fpRing;
+  fpRing = function() {
+    const a = FP && FP.own;
+    fpRing0();
+    if (FP && FP.on && FP.ring == 1 && a && a.ch == 'TODO' && !a.water) {
+      tdInit(a);
+      if (a.tdSp >= 1) {
+        a.tdSp--;
+        FP.sp = 1; // حلقة جليدية معزّزة بالروح!
+        ring(FP.x, 1.5, FP.z, '#ffffff');
+        ring(FP.x, 4.5, FP.z, '#9ef2ff');
+        pt(FP.x, 3.0, FP.z, 26, '#e8fbff', 1.1, 0.8, 30, 1.2);
+      }
+    }
+  };
+}
+if (typeof fpBreak == 'function') {
+  const fpBreak0 = fpBreak;
+  fpBreak = function() {
+    const P = FP, a = P && P.own, wasSp = P && P.sp && P.ring == 1;
+    fpBreak0();
+    if (wasSp && a && a.ch == 'TODO' && !a.water && !over) {
+      tdInit(a);
+      a.tdInvT = TD_INV_DUR; // اختفاء 5 ثوانٍ عند تحطم الدرع الجليدي!
+      a.tdInvAge = 0;
+      tdGain(a, 0, 10);
+      ring(a.x, a.y + 2.2, a.z, '#ffffff');
+      pt(a.x, a.y + 2.2, a.z, 30, '#aef4ff', 1.1, 0.8, 32, 1.3);
+    }
+  };
+}
 
 // ===== اعتراض spHit: الرمح المرمي يمنح روحاً + طاقة صحوة =====
 if (typeof spHit == 'function') {
@@ -484,7 +538,7 @@ if (typeof spHit == 'function') {
   };
 }
 
-// ===== اعتراض fire0: كومبو M1 الجديد (6+6+9 بمدى 6) + روح X الحارسة + روح Y الجانبية =====
+// ===== اعتراض fire0: كومبو M1 الجديد (6+6+9 بمدى 6) + صليب الصقيع (X) + روح Y الجانبية =====
 const fireTD = fire0;
 fire0 = function(a, b, n) {
   if (!a || a.ch != 'TODO' || a.water) return fireTD(a, b, n);
@@ -519,17 +573,10 @@ fire0 = function(a, b, n) {
     return;
   }
 
-  // X: صليب الصقيع + استدعاء الروح الحارسة (إذا توفرت روح)
+  // X: صليب الصقيع (والضغطة الثانية تغلق الحلقة الجليدية الدفاعية المعززة بالروح)
   if (n == 'x') {
     fireTD(a, b, n);
     tdGain(a, 0, 8);
-    if (a.tdSp >= 1) {
-      a.tdSp--;
-      a.tdShT = TD_SH_DUR;
-      a.tdShAge = 0;
-      ring(a.x, a.y + 2.5, a.z, '#9ef2ff');
-      pt(a.x, a.y + 2.6, a.z, 16, '#ffffff', 0.7, 0.5, 22, 1.0);
-    }
     return;
   }
 
@@ -554,7 +601,7 @@ fire0 = function(a, b, n) {
   return fireTD(a, b, n);
 };
 
-// ===== اعتراض upd: إدارة المهارات الجديدة (Z، X المرتدة، D الصحوة الروحية، حركة الأرواح والصدى) =====
+// ===== اعتراض upd: إدارة المهارات الجديدة (Z، X الحلقة/الاختفاء، D الصحوة الروحية، حركة الأرواح والصدى) =====
 const updTD = upd;
 upd = function(a, b, i) {
   if (!a) return updTD(a, b, i);
@@ -568,26 +615,26 @@ upd = function(a, b, i) {
   if (a.ch != 'TODO' || a.water) return updTD(a, b, i);
   tdInit(a);
 
-  // منع الحلقة الجليدية القديمة (fpRing) وزر المجال القديم (D: Heart of Frost 8x) والـ Z القديم
   const rawX = i.x, rawY = i.y, rawZ = i.z, rawD = i.d, rawP = i.punch, rawH = i.h;
   const free = !a.act && !a.fly && a.stun <= 0 && !a.frz && !a.gdOn && !a.dsh && !cs && !over;
 
   // استهلاك مدخلات D و Z قبل تمريرها للـ upd الأصلي
-  const pass = Object.assign({}, i, { d: 0, z: 0 });
-  // منع الحلقة القديمة عند ضغط X مرة ثانية، وتغيير X المرتدة هنا
-  if (rawX && a.tdShT > 0 && a.tdShAge >= 18 && !a.fly && a.stun <= 0 && !a.frz && !cs && !over) {
-    pass.x = 0;
-    a.tdShT = 0;
-    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
-    a.tdBolts.push({ x: a.x, y: a.y + 2.8, z: a.z, vx: dx / len * 1.15, vz: dz / len * 1.15, l: 65 });
-    ring(a.x, a.y + 2.6, a.z, '#ffffff');
-    pt(a.x, a.y + 2.6, a.z, 14, '#8eeeff', 0.8, 0.5, 20, 1.0);
-  } else if (rawX && FP.on && FP.own === a && !FP.ring) {
-    pass.x = 0; // منع إغلاق الحلقة القديمة الحابسة
+  let pass = Object.assign({}, i, { d: 0, z: 0 });
+
+  // حالة الاختفاء (5 ثوانٍ بعد تحطم الحلقة الجليدية المعززة بالروح): لا يستطيع الهجوم، ويمكن إلغاؤه بضغطة X
+  if (a.tdInvT > 0 && !cs && !over) {
+    a.tdInvT--;
+    a.tdInvAge = (a.tdInvAge || 0) + 1;
+    pass = Object.assign({}, pass, { punch: 0, ph: 0, x: 0, y: 0, z: 0, d: 0, h: 0 });
+    if (rawX && a.tdInvAge >= 25) {
+      a.tdInvT = 0;
+      ring(a.x, a.y + 2.4, a.z, '#9ef2ff');
+      pt(a.x, a.y + 2.4, a.z, 18, '#ffffff', 0.8, 0.5, 22, 1.0);
+    }
   }
 
   // تتبّع رقم ضربة كومبو M1 (0 -> 1 -> 2)
-  if (rawP && free && !a.sp) {
+  if (rawP && free && !a.sp && !(a.tdInvT > 0)) {
     a.tdCmb = (fr - a.tdLast < 40 && fr >= a.tdLast) ? (a.tdCmb + 1) % 3 : 0;
     a.tdLast = fr;
   }
@@ -839,8 +886,18 @@ render = function() {
   TDV.sides.forEach(m => m.visible = false);
   TDV.guards.forEach(o => o.wrap.visible = false);
   TDV.auras.forEach(o => o.g.visible = false);
+  if (TDV.wall) TDV.wall.visible = false;
+  if (TDV.invSelf) TDV.invSelf.visible = false;
 
   if (!g || !s || sel.style.display != 'none') { tdHud.style.display = 'none'; return; }
+
+  const P = me ? s : g;
+  // عرض جدار الدرع الجليدي المعزّز بالروح (معتم للخصم لحجب الرؤية، وشفاف خفيف للاعب TODO نفسه)
+  if (TDV.wall && FP && FP.on && FP.ring == 1 && FP.sp) {
+    TDV.wall.visible = true;
+    TDV.wall.position.set(FP.x, 5.75, FP.z);
+    TDV.wall.material.opacity = (P === FP.own) ? 0.24 : 0.96;
+  }
 
   let bi = 0;
   [g, s].forEach((f, idx) => {
@@ -856,6 +913,17 @@ render = function() {
       bar.style.width = Math.min(100, f.tdAwk || 0) + '%';
       bar.style.background = f.tdAwkT > 0 ? '#ffffff' : (f.tdAwk >= 100 ? '#7ef4ff' : '#35b8ff');
     }
+    // حالة الاختفاء (5 ثوانٍ بعد تحطم الدرع الجليدي): مخفي تماماً عن الخصم، وظل أرضي للاعب نفسه
+    const isInv = f.tdInvT > 0;
+    const isMine = f === P;
+    if (f.r && f.r.root) {
+      f.r.root.visible = isInv ? false : true;
+      if (f.r.sh) f.r.sh.visible = isInv ? false : true;
+    }
+    if (isInv && isMine && TDV.invSelf) {
+      TDV.invSelf.visible = true;
+      TDV.invSelf.position.set(f.x, 0.14, f.z);
+    }
     // طيف الانتقال Z
     if (f.tdOrb) {
       const ob = TDV.orbs[idx];
@@ -865,7 +933,7 @@ render = function() {
       ob.rg.rotation.z = -fr * 0.06;
     }
     // الروح الحارسة X
-    if (f.tdShT > 0) {
+    if (f.tdShT > 0 && !isInv) {
       const gd = TDV.guards[idx];
       gd.wrap.visible = true;
       gd.wrap.position.set(f.x, f.y + 2.6, f.z);
@@ -887,7 +955,7 @@ render = function() {
       bm2.visible = true; bm2.position.set(bl.x, bl.y, bl.z);
     });
     // هالة الصحوة الروحية
-    if (f.tdAwkT > 0) {
+    if (f.tdAwkT > 0 && !isInv) {
       const au = TDV.auras[idx];
       au.g.visible = true; au.g.position.set(f.x, f.y, f.z);
       au.r1.rotation.z = fr * 0.04; au.r2.rotation.z = -fr * 0.03;
@@ -897,7 +965,6 @@ render = function() {
   });
 
   // تحديث أزرار وعدادات لاعب TODO
-  const P = me ? s : g;
   if (P && P.ch == 'TODO' && !P.water) {
     const bz = $('bz'), bx = $('bx'), by = $('by');
     if (bz) {
@@ -907,9 +974,12 @@ render = function() {
       bz.style.opacity = (!P.tdOrb && P.cd[2]) ? 0.4 : 1;
     }
     if (bx) {
-      bx.textContent = P.tdShT > 0 ? '⚡ ردّ' : 'صقيع';
+      if (P.tdInvT > 0) bx.textContent = '👁 كشف';
+      else if (FP && FP.on && FP.own === P && FP.ring == 1) bx.textContent = FP.sp ? '💨 اختفِ' : 'كسر';
+      else if (FP && FP.on && FP.own === P && !FP.ring) bx.textContent = '🛡 حلقة';
+      else bx.textContent = 'صقيع';
       bx.classList.add('w');
-      bx.style.opacity = P.tdShT > 0 ? 1 : (P.cd[0] ? 0.4 : 1);
+      bx.style.opacity = (P.tdInvT > 0 || (FP && FP.on && FP.own === P)) ? 1 : (P.cd[0] ? 0.4 : 1);
     }
     if (by) by.textContent = '❄';
     if (bd) {
@@ -919,7 +989,8 @@ render = function() {
     }
     const c = P.tdSp || 0;
     tdHud.style.display = 'block';
-    tdHud.textContent = (P.tdAwkT > 0 ? '✨ صحوة روحية ' + Math.ceil(P.tdAwkT / 60) + 'ث  |  ' : '') + '👻 الأرواح ' + '◆'.repeat(c) + '◇'.repeat(3 - c);
+    const invTxt = P.tdInvT > 0 ? '💨 اختفاء ' + Math.ceil(P.tdInvT / 60) + 'ث  |  ' : '';
+    tdHud.textContent = invTxt + (P.tdAwkT > 0 ? '✨ صحوة روحية ' + Math.ceil(P.tdAwkT / 60) + 'ث  |  ' : '') + '👻 الأرواح ' + '◆'.repeat(c) + '◇'.repeat(3 - c);
   } else {
     tdHud.style.display = 'none';
   }
@@ -932,6 +1003,8 @@ clear = function() {
   TDV.sides.forEach(m => m.visible = false);
   TDV.guards.forEach(o => o.wrap.visible = false);
   TDV.auras.forEach(o => o.g.visible = false);
+  if (TDV.wall) TDV.wall.visible = false;
+  if (TDV.invSelf) TDV.invSelf.visible = false;
   tdHud.style.display = 'none';
   clearTD();
 };

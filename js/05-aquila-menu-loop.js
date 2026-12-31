@@ -528,7 +528,7 @@ class Peer{constructor(id){this.id=typeof id=='string'?id:null;this.me=Math.rand
   if(d.t=='ok'){if(!c.open){c.open=true;clearInterval(c.j);c.emit('open')}}
   else if(d.t=='d')c.emit('data',d.d);else if(d.t=='bye'){c.dead=1;c.open=false;c.emit('close')}}
  destroy(){if(this.destroyed)return;if(this.c)this.c.close();this.destroyed=true;clearTimeout(this.w);if(this.m)this.m.end()}}
-const VER=40;let net=null,peer=null,me=0,link=null;let DL=24;const PR=['jump','punch','x','y','z','d','v','c','h','tg','ab'],$=id=>document.getElementById(id);
+const VER=41;let net=null,peer=null,me=0,link=null;let DL=24;const PR=['jump','punch','x','y','z','d','v','c','h','tg','ab'],$=id=>document.getElementById(id);
 let room=null,tries=0,tmr=0;
 const say=t=>$('ps').textContent=t,save=v=>{try{v?localStorage.setItem('magiRoom',JSON.stringify(v)):localStorage.removeItem('magiRoom')}catch(e){}};
 const stopGo=()=>{if(room&&room.go){clearInterval(room.go.t);room.go=null}};
